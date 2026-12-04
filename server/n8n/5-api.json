@@ -1,0 +1,542 @@
+{
+ "id": "igSetterApi00001",
+ "name": "AI Setter Dashboard API",
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "api/v1/coach/register",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "id": "1db0bf57-54aa-418d-8abd-aa6572f0676a",
+   "name": "POST coach/register",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.1,
+   "position": [
+    0,
+    -200
+   ],
+   "webhookId": "a1c0de01-0000-4000-8000-000000000001"
+  },
+  {
+   "parameters": {
+    "httpMethod": "GET",
+    "path": "api/v1/connection",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "id": "c488da26-8c9e-44e6-802d-c0fb5dd6e6d4",
+   "name": "GET connection",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.1,
+   "position": [
+    0,
+    0
+   ],
+   "webhookId": "a1c0de01-0000-4000-8000-000000000002"
+  },
+  {
+   "parameters": {
+    "httpMethod": "GET",
+    "path": "api/v1/conversations",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "id": "d750932e-4c4e-42b3-bb46-b02ab63f1524",
+   "name": "GET conversations",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.1,
+   "position": [
+    0,
+    200
+   ],
+   "webhookId": "a1c0de01-0000-4000-8000-000000000003"
+  },
+  {
+   "parameters": {
+    "jsCode": "// Dashboard API: check the app key (constant time), work out the route, collect the arguments.\nconst crypto = require('crypto');\nconst sha = (s) => crypto.createHash('sha256').update(String(s)).digest();\nconst item = $input.first().json;\nconst h = item.headers || {};\nconst expected = $env.SETTER_API_KEY || '';\nconst given = String(h['authorization'] || '').replace(/^Bearer\\s+/i, '').trim();\nconst ok = expected.length >= 32 && crypto.timingSafeEqual(sha(given), sha(expected));\nconst m = String(item.webhookUrl || '').match(/\\/api\\/v1\\/([a-z_\\/]+)/);\nconst body = (item.body && typeof item.body === 'object' && !Array.isArray(item.body)) ? item.body : {};\nconst args = { ...(item.query || {}), ...body };\nconst head = (name) => { const v = h[name]; return v === undefined ? null : String(v).trim(); };\nreturn [{ json: {\n  ok,\n  route: m ? m[1] : '',\n  env: head('x-coach-env'),\n  coach: head('x-coach-id'),\n  key: head('x-coach-key'),\n  args: JSON.stringify(args),\n} }];"
+   },
+   "id": "9c76480a-7c1c-4246-af18-7a42173e236c",
+   "name": "Check key and route",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    260,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "ef1938e5-0801-4045-b45e-7412c3622f78",
+       "leftValue": "={{ $json.ok }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "9360a476-d73f-4946-9fab-47063314b830",
+   "name": "Key OK?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    500,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT api_call($1, $2, $3, $4, $5::jsonb) AS r;",
+    "options": {
+     "queryBatching": "independently",
+     "queryReplacement": "={{ [ $json.route, $json.env, $json.coach, $json.key, $json.args ] }}"
+    }
+   },
+   "id": "7b114135-0119-4e88-9a0f-81b274293ebb",
+   "name": "Call endpoint function",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    740,
+    -100
+   ],
+   "credentials": {
+    "postgres": {
+     "id": "igSetterPgCred01",
+     "name": "Setter Postgres"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify($json.r.body) }}",
+    "options": {
+     "responseCode": "={{ $json.r.http }}",
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json; charset=utf-8"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     }
+    }
+   },
+   "id": "9e4383cc-9ad1-4e81-a5fd-683540fc81f8",
+   "name": "Respond",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    2180,
+    -100
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "{\"ok\":false,\"error\":{\"code\":\"unauthorized\",\"message\":\"API key missing or wrong.\"}}",
+    "options": {
+     "responseCode": 401,
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json; charset=utf-8"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     }
+    }
+   },
+   "id": "a6d6101a-6057-40df-9062-d587934ed7ec",
+   "name": "Respond 401",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    740,
+    120
+   ]
+  },
+  {
+   "parameters": {
+    "httpMethod": "GET",
+    "path": "api/v1/conversation",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "id": "f05a73ec-499e-4b25-b250-96011bd2cf8e",
+   "name": "GET conversation",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.1,
+   "position": [
+    0,
+    400
+   ],
+   "webhookId": "a1c0de01-0000-4000-8000-000000000004"
+  },
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "api/v1/conversation/update",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "id": "2b41f51b-906c-4f37-b57b-a8ba5d708c5e",
+   "name": "POST conversation/update",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.1,
+   "position": [
+    0,
+    600
+   ],
+   "webhookId": "a1c0de01-0000-4000-8000-000000000005"
+  },
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "api/v1/conversation/reply",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "id": "c3d2e1f0-7a6b-4c5d-8e9f-0a1b2c3d4e5f",
+   "name": "POST conversation/reply",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.1,
+   "position": [
+    0,
+    800
+   ],
+   "webhookId": "a1c0de01-0000-4000-8000-000000000006"
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "5f0e1d2c-3b4a-4958-8766-55443322110f",
+       "leftValue": "={{ $json.r.send !== undefined && $json.r.send !== null }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f60718293",
+   "name": "Send to Instagram?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    980,
+    -100
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "// One item per message part. The token travels only inside this run.\nconst s = $input.first().json.r.send;\nconst base = String($env.IG_GRAPH_URL || 'https://graph.instagram.com/v25.0').replace(/\\/$/, '');\nreturn s.parts.map((text, i) => ({ json: {\n  reply_id: s.reply_id, i, url: base + '/' + s.ig_account_id + '/messages',\n  token: s.access_token, recipient_id: s.recipient_id, text,\n} }));"
+   },
+   "id": "7b8c9d0e-1f2a-4b3c-8d4e-5f6a7b8c9d0e",
+   "name": "Split into parts",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1220,
+    -200
+   ]
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "={{ $json.url }}",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "Authorization",
+       "value": "=Bearer {{ $json.token }}"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ recipient: { id: $json.recipient_id }, message: { text: $json.text } }) }}",
+    "options": {
+     "batching": {
+      "batch": {
+       "batchSize": 1,
+       "batchInterval": 0
+      }
+     },
+     "response": {
+      "response": {
+       "fullResponse": true,
+       "neverError": true
+      }
+     },
+     "timeout": 15000
+    }
+   },
+   "id": "8c9d0e1f-2a3b-4c4d-9e5f-6a7b8c9d0e1f",
+   "name": "Instagram send",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    1460,
+    -200
+   ],
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "jsCode": "// Normalise Instagram's answers, one per part, in order\nconst parts = $('Split into parts').all();\nconst results = $input.all().map((o, i) => {\n  const j = o.json || {};\n  const status = Number(j.statusCode ?? (j.error && j.error.httpCode) ?? NaN);\n  let body = j.body;\n  if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { /* not JSON */ } }\n  const err = body && typeof body === 'object' && body.error ? body.error : null;\n  const ok = !j.error && status >= 200 && status < 300 && !err;\n  const msg = (err && err.message) || (j.error && (j.error.message || j.error.description)) || ('HTTP ' + status);\n  return {\n    i, ok, http: Number.isFinite(status) ? status : null,\n    mid: ok && body && body.message_id ? String(body.message_id) : null,\n    error: ok ? null : String(msg).slice(0, 500),\n    code: err && err.code != null ? Number(err.code) : null,\n    subcode: err && err.error_subcode != null ? Number(err.error_subcode) : null,\n  };\n});\nreturn [{ json: { reply_id: parts[0].json.reply_id, results } }];"
+   },
+   "id": "9d0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a",
+   "name": "Collect results",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1700,
+    -200
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT api_reply_finish($1, $2::jsonb) AS r;",
+    "options": {
+     "queryBatching": "independently",
+     "queryReplacement": "={{ [ $json.reply_id, JSON.stringify($json.results) ] }}"
+    }
+   },
+   "id": "0e1f2a3b-4c5d-4e6f-9a7b-8c9d0e1f2a3b",
+   "name": "Finish reply",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    1940,
+    -200
+   ],
+   "credentials": {
+    "postgres": {
+     "id": "igSetterPgCred01",
+     "name": "Setter Postgres"
+    }
+   }
+  }
+ ],
+ "connections": {
+  "POST coach/register": {
+   "main": [
+    [
+     {
+      "node": "Check key and route",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "GET connection": {
+   "main": [
+    [
+     {
+      "node": "Check key and route",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "GET conversations": {
+   "main": [
+    [
+     {
+      "node": "Check key and route",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Check key and route": {
+   "main": [
+    [
+     {
+      "node": "Key OK?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Key OK?": {
+   "main": [
+    [
+     {
+      "node": "Call endpoint function",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond 401",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Call endpoint function": {
+   "main": [
+    [
+     {
+      "node": "Send to Instagram?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "GET conversation": {
+   "main": [
+    [
+     {
+      "node": "Check key and route",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "POST conversation/update": {
+   "main": [
+    [
+     {
+      "node": "Check key and route",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "POST conversation/reply": {
+   "main": [
+    [
+     {
+      "node": "Check key and route",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Send to Instagram?": {
+   "main": [
+    [
+     {
+      "node": "Split into parts",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Split into parts": {
+   "main": [
+    [
+     {
+      "node": "Instagram send",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Instagram send": {
+   "main": [
+    [
+     {
+      "node": "Collect results",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Collect results": {
+   "main": [
+    [
+     {
+      "node": "Finish reply",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Finish reply": {
+   "main": [
+    [
+     {
+      "node": "Respond",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "active": false,
+ "settings": {
+  "executionOrder": "v1",
+  "callerPolicy": "workflowsFromSameOwner",
+  "saveDataSuccessExecution": "none"
+ },
+ "pinData": {},
+ "meta": {
+  "templateCredsSetupCompleted": true
+ },
+ "tags": []
+}

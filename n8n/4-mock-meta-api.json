@@ -1,0 +1,103 @@
+{
+  "id": "igMockMetaApi001",
+  "name": "Mock Meta API (test only)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "mock-meta/refresh_access_token",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "9fbe35d6-1177-4c65-a011-83e6e3425f14",
+      "name": "GET /mock-meta/refresh_access_token",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "d4a8c2e6-9b1f-4d3a-8e7c-5b2a1f0e9d04"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Test only: behaves like graph.instagram.com/refresh_access_token\nconst crypto = require('crypto');\nconst q = $input.first().json.query || {};\nif (q.grant_type !== 'ig_refresh_token' || !q.access_token) {\n  return [{ json: { ok: false, status: 400, body: { error: { message: 'Invalid refresh request', type: 'OAuthException', code: 100 } } } }];\n}\nreturn [{ json: { ok: true, status: 200, body: {\n  access_token: 'IGAA_mock_' + crypto.randomBytes(12).toString('hex'),\n  token_type: 'bearer',\n  expires_in: 5183944,\n} } }];"
+      },
+      "id": "4ea6e380-6a72-4635-a087-6eb03c828ddf",
+      "name": "Simulate Meta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "id": "3a6f4210-b01d-4662-a38e-9a2b67e60d45",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        500,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Test only\nSimulates Meta's token refresh endpoint so the refresh workflow can be tested without a real Meta app. Not deployed in production.",
+        "height": 140,
+        "width": 560,
+        "color": 7
+      },
+      "id": "ef68c4bf-f6f4-49d3-81f4-a406e438f418",
+      "name": "Note a325e8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        20
+      ]
+    }
+  ],
+  "connections": {
+    "GET /mock-meta/refresh_access_token": {
+      "main": [
+        [
+          {
+            "node": "Simulate Meta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simulate Meta": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

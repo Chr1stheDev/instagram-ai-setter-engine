@@ -1,0 +1,779 @@
+{
+ "id": "igSetterIntake01",
+ "name": "AI Setter Intake (Instagram)",
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "GET",
+    "path": "instagram",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "id": "895f922c-00cf-4b75-926f-60c7951b6507",
+   "name": "Meta verification (GET)",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.1,
+   "position": [
+    0,
+    0
+   ],
+   "webhookId": "3c6f1a52-7d1e-4b8a-9f20-6a1d2c3b4e01"
+  },
+  {
+   "parameters": {
+    "jsCode": "// Meta's GET verification handshake. Verify token compared in constant time.\nconst crypto = require('crypto');\nconst sha = (s) => crypto.createHash('sha256').update(String(s)).digest();\nconst expected = $env.META_VERIFY_TOKEN || '';\nconst q = $input.first().json.query || {};\nconst challenge = q['hub.challenge'] === undefined ? '' : String(q['hub.challenge']);\nconst ok = q['hub.mode'] === 'subscribe'\n  && expected.length > 0\n  && challenge.length > 0\n  && crypto.timingSafeEqual(sha(q['hub.verify_token'] ?? ''), sha(expected));\nreturn [{ json: { ok, challenge } }];"
+   },
+   "id": "ac566d84-909a-4051-a12f-6e5e80b9e29d",
+   "name": "Check verify token",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    220,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "3cfe4be6-7d89-410a-a5c4-86d3c46565bf",
+       "leftValue": "={{ $json.ok }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "e50663bc-1054-474c-9c50-c07c0414efec",
+   "name": "Token OK?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    440,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ $json.challenge }}",
+    "options": {
+     "responseCode": 200,
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "text/plain; charset=utf-8"
+       }
+      ]
+     }
+    }
+   },
+   "id": "89072a7e-0bc4-420f-8131-9c11a1f59a9d",
+   "name": "Return challenge",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    660,
+    -80
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "Forbidden",
+    "options": {
+     "responseCode": 403,
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "text/plain; charset=utf-8"
+       }
+      ]
+     }
+    }
+   },
+   "id": "d90f6693-5ff9-4ced-9649-a166977039c2",
+   "name": "Reject handshake 403",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    660,
+    80
+   ]
+  },
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "instagram",
+    "responseMode": "responseNode",
+    "options": {
+     "rawBody": true
+    }
+   },
+   "id": "12d2a13b-8bcb-4b25-9ee9-e4bf252ea67a",
+   "name": "Meta events (POST)",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2.1,
+   "position": [
+    0,
+    360
+   ],
+   "webhookId": "8e2b4d61-5a3c-4f7e-b1d9-0c4e5f6a7b02"
+  },
+  {
+   "parameters": {
+    "jsCode": "// X-Hub-Signature-256 = \"sha256=\" + HMAC-SHA256(raw body bytes, app secret).\n// Computed on the RAW bytes exactly as received (re-serialized JSON would not match).\n// META_APP_SECRET, plus INSTAGRAM_APP_SECRET if set: Instagram Login apps show two secrets.\nconst crypto = require('crypto');\nconst secrets = [$env.META_APP_SECRET, $env.INSTAGRAM_APP_SECRET]\n  .filter((s) => typeof s === 'string' && s.length > 0);\nconst item = $input.first();\nconst header = String((item.json.headers || {})['x-hub-signature-256'] || '').trim();\nconst match = /^sha256=([0-9a-fA-F]{64})$/.exec(header);\nlet valid = false;\nif (match && secrets.length > 0 && item.binary && item.binary.data) {\n  const raw = await this.helpers.getBinaryDataBuffer(0, 'data');\n  const given = Buffer.from(match[1].toLowerCase(), 'hex');\n  for (const secret of secrets) {\n    const expected = crypto.createHmac('sha256', secret).update(raw).digest();\n    if (crypto.timingSafeEqual(expected, given)) valid = true;\n  }\n}\n// The raw binary is dropped here; only the parsed body travels on\nreturn [{ json: { valid, body: valid ? item.json.body : null } }];"
+   },
+   "id": "10042aed-f23d-468a-b058-d67ac94e06fb",
+   "name": "Verify signature",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    220,
+    360
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "fbf2b2b2-a715-40cd-a901-beb5c4d75da8",
+       "leftValue": "={{ $json.valid }}",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "1358c182-b339-4c65-8896-eebfed2e4214",
+   "name": "Signature valid?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    440,
+    360
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "Forbidden",
+    "options": {
+     "responseCode": 403,
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "text/plain; charset=utf-8"
+       }
+      ]
+     }
+    }
+   },
+   "id": "ea4d447d-f1c6-4de9-95a1-52910fe44c88",
+   "name": "Reject 403",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    660,
+    520
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "EVENT_RECEIVED",
+    "options": {
+     "responseCode": 200,
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "text/plain; charset=utf-8"
+       }
+      ]
+     }
+    }
+   },
+   "id": "d87f4eb8-2f15-4d54-903b-635481150d04",
+   "name": "Respond 200 instantly",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.5,
+   "position": [
+    660,
+    300
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "// One POST can batch several entries (accounts) and several messaging events.\n// Only events with a \"message\" are messages; reads, reactions, postbacks and edits are skipped.\nconst body = $input.first().json.body || {};\nif (body.object !== 'instagram' || !Array.isArray(body.entry)) return [];\nconst str = (v) => (v === undefined || v === null) ? null : String(v);\nconst out = [];\nfor (const entry of body.entry) {\n  const events = Array.isArray(entry.messaging) ? entry.messaging : [];\n  for (const ev of events) {\n    if (!ev || typeof ev.message !== 'object' || ev.message === null) continue;\n    const msg = ev.message;\n    let ts = Number(ev.timestamp);\n    if (!Number.isFinite(ts) || ts <= 0) ts = null;\n    else if (ts < 1e12) ts = ts * 1000;            // seconds -> milliseconds (Meta sends ms)\n    out.push({ json: { event: {\n      ig_account_id: str(entry.id),\n      sender_id:     str(ev.sender && ev.sender.id),\n      recipient_id:  str(ev.recipient && ev.recipient.id),\n      timestamp_ms:  ts,\n      mid:           str(msg.mid),\n      text:          typeof msg.text === 'string' ? msg.text : null,\n      attachments:   Array.isArray(msg.attachments) ? msg.attachments : null,\n      is_echo:       msg.is_echo === true,\n      is_self:       msg.is_self === true,\n      is_deleted:    msg.is_deleted === true,\n    } } });\n  }\n}\nreturn out;"
+   },
+   "id": "80d271dd-080e-491a-a2a4-6b61d05f0562",
+   "name": "Split events",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    880,
+    300
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT ig_ingest($1::jsonb) AS r;",
+    "options": {
+     "queryBatching": "independently",
+     "queryReplacement": "={{ [ $json.event ] }}"
+    }
+   },
+   "id": "72ac66ed-a706-42df-b985-9ce3e41a4fea",
+   "name": "Ingest (coach, dedup, echo, store)",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    1100,
+    300
+   ],
+   "credentials": {
+    "postgres": {
+     "id": "igSetterPgCred01",
+     "name": "Setter Postgres"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "53488b59-ab19-42ec-bcf5-d541884a2f8c",
+       "leftValue": "={{ $json.r.status }}",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       },
+       "rightValue": "stored"
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "7ba9c4ce-6037-4287-97d4-ab23c2c2d949",
+   "name": "New lead message?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1320,
+    300
+   ]
+  },
+  {
+   "parameters": {
+    "amount": "={{ Math.max(...$input.all().map((i) => Number(i.json.r.wait_seconds) || 20)) }}",
+    "unit": "seconds"
+   },
+   "id": "3c0f3c46-3d83-4fb3-a48d-67002eacd139",
+   "name": "Wait window",
+   "type": "n8n-nodes-base.wait",
+   "typeVersion": 1.1,
+   "position": [
+    1540,
+    280
+   ],
+   "webhookId": "b7d2e9a4-1c3f-4e6b-8a50-2f9d7c1e3a03"
+  },
+  {
+   "parameters": {
+    "rule": {
+     "interval": [
+      {
+       "field": "seconds",
+       "secondsInterval": 30
+      }
+     ]
+    }
+   },
+   "id": "6b955e70-2d89-4f8a-9558-d55a983994c8",
+   "name": "Every 30s (recovery)",
+   "type": "n8n-nodes-base.scheduleTrigger",
+   "typeVersion": 1.2,
+   "position": [
+    1320,
+    560
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT r FROM ig_stale();",
+    "options": {
+     "queryBatching": "independently"
+    }
+   },
+   "id": "6d2011e2-d184-4e49-af0e-a2dddc08b183",
+   "name": "Find stale conversations",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    1540,
+    560
+   ],
+   "credentials": {
+    "postgres": {
+     "id": "igSetterPgCred01",
+     "name": "Setter Postgres"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT ig_claim($1::bigint) AS r;",
+    "options": {
+     "queryBatching": "independently",
+     "queryReplacement": "={{ [ $json.r.message_pk ] }}"
+    }
+   },
+   "id": "eebdb5b3-6c9f-43b3-b7f4-ccd434dc1baf",
+   "name": "Claim batch",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    1760,
+    400
+   ],
+   "credentials": {
+    "postgres": {
+     "id": "igSetterPgCred01",
+     "name": "Setter Postgres"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "712eff65-c90f-4593-acf4-18ba380997f7",
+       "leftValue": "={{ $json.r.action }}",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       },
+       "rightValue": "send"
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "7e818a1d-11cc-4227-841f-04424258de47",
+   "name": "Send?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1980,
+    400
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "// Clean input for the transport sub-workflow\nconst r = $json.r;\nreturn { json: {\n  batch_id: r.batch_id, ig_account_id: r.ig_account_id, access_token: r.access_token,\n  recipient_id: r.recipient_id, text: r.text, message_count: r.message_count,\n} };",
+    "mode": "runOnceForEachItem"
+   },
+   "id": "865b475e-dae9-46e2-ba81-7db8fb33236d",
+   "name": "Prepare send",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2200,
+    380
+   ]
+  },
+  {
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "value": "igSetterSend0001",
+     "mode": "id"
+    },
+    "workflowInputs": {
+     "mappingMode": "defineBelow",
+     "value": {},
+     "matchingColumns": [],
+     "schema": [],
+     "attemptToConvertTypes": false,
+     "convertFieldsToString": true
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   },
+   "id": "73ed08f7-9821-4b81-9dd2-e37a4cb050e6",
+   "name": "Send reply (sub-workflow)",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.2,
+   "position": [
+    2420,
+    380
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "executeQuery",
+    "query": "SELECT ig_finish($1::uuid, $2::boolean, $3::int, $4::text, $5::text);",
+    "options": {
+     "queryBatching": "independently",
+     "queryReplacement": "={{ [ $json.batch_id, $json.ok === true, $json.http_status ?? null, $json.sent_mid ?? null, $json.error ?? null ] }}"
+    }
+   },
+   "id": "d55c142e-8092-4f6a-8327-de9bd0ffbc4c",
+   "name": "Log result",
+   "type": "n8n-nodes-base.postgres",
+   "typeVersion": 2.6,
+   "position": [
+    2640,
+    380
+   ],
+   "credentials": {
+    "postgres": {
+     "id": "igSetterPgCred01",
+     "name": "Setter Postgres"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "content": "## 1. Handshake\nMeta's GET verification. Returns hub.challenge as plain text when hub.mode is subscribe and the verify token matches (constant time). Anything else: 403.",
+    "height": 150,
+    "width": 560,
+    "color": 5
+   },
+   "id": "a63f43db-888c-4dc6-b3f6-849fa7763fac",
+   "name": "Note c29bb6",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    160,
+    -200
+   ]
+  },
+  {
+   "parameters": {
+    "content": "## 2. Signature, then instant 200\nHMAC-SHA256 of the raw body bytes with the app secret, compared in constant time. Missing or invalid: 403, nothing stored. Valid: 200 immediately, all processing happens after.",
+    "height": 170,
+    "width": 620,
+    "color": 5
+   },
+   "id": "bb018264-1e92-4a74-9af7-57f66ad82b0f",
+   "name": "Note 39c0f8",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    160,
+    620
+   ]
+  },
+  {
+   "parameters": {
+    "content": "## 3. Ingest\nOne SQL call per event: coach lookup by entry.id (unknown accounts logged and ignored), dedup on mid (fallback hash of sender, text, timestamp), echo handling, storage. Coach echo pauses the conversation for 60 min; the setter's own echo is recognised and does not.",
+    "height": 220,
+    "width": 640,
+    "color": 4
+   },
+   "id": "621fb1f6-880f-4382-90fd-778e9f92938e",
+   "name": "Note 7298cc",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    860,
+    20
+   ]
+  },
+  {
+   "parameters": {
+    "content": "## 4. Debounce + recovery\nWait window per coach (default 20 s). Only the execution of the NEWEST pending message claims the burst, under a per conversation advisory lock. Every 30 s a recovery check re-claims replies lost to an n8n restart.",
+    "height": 190,
+    "width": 560,
+    "color": 3
+   },
+   "id": "fbbd2fe8-442a-4624-88f4-2e25722cf5e2",
+   "name": "Note b008bf",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    1500,
+    620
+   ]
+  },
+  {
+   "parameters": {
+    "content": "## 5. Send\nTransport lives in its own sub-workflow, so the test endpoint can be swapped for the Instagram API without touching this one. Every call is logged.",
+    "height": 150,
+    "width": 520,
+    "color": 6
+   },
+   "id": "4c256e8a-845e-4964-bdd8-da3fe28070b5",
+   "name": "Note 23d140",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    2180,
+    180
+   ]
+  }
+ ],
+ "connections": {
+  "Meta verification (GET)": {
+   "main": [
+    [
+     {
+      "node": "Check verify token",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Check verify token": {
+   "main": [
+    [
+     {
+      "node": "Token OK?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Token OK?": {
+   "main": [
+    [
+     {
+      "node": "Return challenge",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Reject handshake 403",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Meta events (POST)": {
+   "main": [
+    [
+     {
+      "node": "Verify signature",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Verify signature": {
+   "main": [
+    [
+     {
+      "node": "Signature valid?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Signature valid?": {
+   "main": [
+    [
+     {
+      "node": "Respond 200 instantly",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Reject 403",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Respond 200 instantly": {
+   "main": [
+    [
+     {
+      "node": "Split events",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Split events": {
+   "main": [
+    [
+     {
+      "node": "Ingest (coach, dedup, echo, store)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Ingest (coach, dedup, echo, store)": {
+   "main": [
+    [
+     {
+      "node": "New lead message?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "New lead message?": {
+   "main": [
+    [
+     {
+      "node": "Wait window",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Wait window": {
+   "main": [
+    [
+     {
+      "node": "Claim batch",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Every 30s (recovery)": {
+   "main": [
+    [
+     {
+      "node": "Find stale conversations",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find stale conversations": {
+   "main": [
+    [
+     {
+      "node": "Claim batch",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Claim batch": {
+   "main": [
+    [
+     {
+      "node": "Send?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Send?": {
+   "main": [
+    [
+     {
+      "node": "Prepare send",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Prepare send": {
+   "main": [
+    [
+     {
+      "node": "Send reply (sub-workflow)",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Send reply (sub-workflow)": {
+   "main": [
+    [
+     {
+      "node": "Log result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "active": false,
+ "settings": {
+  "executionOrder": "v1",
+  "callerPolicy": "workflowsFromSameOwner"
+ },
+ "pinData": {},
+ "meta": {
+  "templateCredsSetupCompleted": true
+ },
+ "tags": []
+}

@@ -1,0 +1,81 @@
+name: setter
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: setter
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: setter
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/00_n8n_database.sql:/docker-entrypoint-initdb.d/00_n8n_database.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U setter -d setter"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.41.3
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      - GENERIC_TIMEZONE=UTC
+      - TZ=UTC
+      - N8N_HOST=setter.example.com
+      - N8N_PROTOCOL=https
+      - N8N_EDITOR_BASE_URL=https://setter.example.com/
+      - WEBHOOK_URL=https://setter.example.com/
+      - N8N_PROXY_HOPS=1
+      - N8N_SECURE_COOKIE=true
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY}
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_DATABASE=n8n
+      - DB_POSTGRESDB_USER=setter
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=720
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - NODE_FUNCTION_ALLOW_BUILTIN=crypto
+      - SETTER_API_KEY=${SETTER_API_KEY}
+      - META_APP_SECRET=${META_APP_SECRET}
+      - INSTAGRAM_APP_SECRET=${INSTAGRAM_APP_SECRET}
+      - META_VERIFY_TOKEN=${META_VERIFY_TOKEN}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - n8n
+
+volumes:
+  pgdata:
+  n8n_data:
+  caddy_data:
+  caddy_config:

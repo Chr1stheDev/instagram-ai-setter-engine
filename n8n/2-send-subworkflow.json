@@ -1,0 +1,133 @@
+{
+  "id": "igSetterSend0001",
+  "name": "AI Setter Send (transport sub-workflow)",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "63509790-e948-4e47-89b7-ff7ea3d1b259",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OUTBOUND_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $json.access_token }}"
+            },
+            {
+              "name": "X-Batch-Id",
+              "value": "={{ $json.batch_id }}"
+            },
+            {
+              "name": "X-IG-Account-Id",
+              "value": "={{ $json.ig_account_id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ recipient: { id: $json.recipient_id }, message: { text: $json.text } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "b993cfbb-65a2-4916-891a-c77f748d5bce",
+      "name": "POST to test endpoint",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        200
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise the transport result for the main workflow\nconst start = $('Start').item.json;\nconst j = $json;\nconst status = Number(j.statusCode ?? (j.error && j.error.httpCode) ?? NaN);\nlet body = j.body;\nif (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { /* not JSON */ } }\nconst ok = !j.error && status >= 200 && status < 300;\nreturn { json: {\n  batch_id:    start.batch_id,\n  ok,\n  http_status: Number.isFinite(status) ? status : null,\n  sent_mid:    body && typeof body === 'object' && body.message_id ? String(body.message_id) : null,\n  error:       ok ? null : String((j.error && (j.error.message || j.error)) || ('HTTP ' + status)).slice(0, 500),\n} };",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "49599f10-2297-4794-a997-8bcab6890397",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Transport (swap point)\nTrial: POSTs the Instagram Send API body (recipient.id + message.text) to OUTBOUND_URL.\nProduction: change only the URL to\nhttps://graph.instagram.com/v25.0/{{ig_account_id}}/messages\nThe response's message_id is returned as sent_mid, which is how the setter's own echo is recognised.",
+        "height": 220,
+        "width": 700,
+        "color": 6
+      },
+      "id": "e2c02e2a-59de-43fa-92e0-ebc1fc52c366",
+      "name": "Note 32b5e2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -60
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "POST to test endpoint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST to test endpoint": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}
