@@ -5,10 +5,10 @@ The engine behind an AI appointment setter for online coaches: it receives a coa
 Design rule: **state and concurrency live in Postgres, n8n only orchestrates.** Every data step is one atomic SQL function, so parallel executions cannot corrupt state or send twice.
 
 ```mermaid
-flowchart LR
-    A["Lead sends an Instagram DM"] --> B["Meta webhook"]
+flowchart TD
+    A["Instagram DM from a lead"] --> B["Meta webhook"]
     B --> C["n8n intake workflow"]
-    C --> D[("Postgres functions: store once, group the burst, claim once")]
+    C --> D[("Postgres: store once, group the burst, claim once")]
     D --> E["n8n send workflow"]
     E --> F["Instagram Send API"]
     D --> G["Dashboard API"]
@@ -21,6 +21,21 @@ flowchart LR
 *Real output of `./tests/sql_smoke.sh`. Postgres only, no n8n or Docker needed.*
 
 This is a portfolio mirror of a real client project (the engine for a coaching SaaS dashboard built in Bubble). All secrets, app ids, domains, server addresses and account names are removed. Every coach, lead and token in the repository is test data.
+
+## Scope
+
+This repository is the first milestone of the product: the messaging engine. **It does not write replies with AI.** The AI reply writer was planned for the next milestone and is not part of this code.
+
+| Built here | Planned for later milestones, not in this repository |
+|---|---|
+| Webhook intake with signature check | AI reply writer in the coach's voice |
+| Every message stored exactly once | Lead qualification |
+| Burst grouping, one claim per burst | Calendar booking |
+| Pause when the coach answers herself, kill switch per coach | Comment and story triggers |
+| Token refresh | |
+| Dashboard API, including replies sent from the dashboard | |
+
+In the local demo the outgoing reply is a placeholder that repeats the lead's text, so the whole path can be tested end to end. On the server a database lock blocks every automatic reply.
 
 ## What is in the repository
 
